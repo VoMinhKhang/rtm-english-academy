@@ -10,7 +10,13 @@ export const DEFAULT_SETTINGS = {
   accent: 'us', gender: 'female', speed: 1,
   ttsProvider: 'auto', sttProvider: 'auto', useLLM: true, usePron: true,
   autoReadCorrection: true, showIPA: true, showVI: true, startDate: null,
+  geminiKey: '', // chỉ dùng cho bản online (không có server): lưu trên thiết bị này
 };
+
+/** Bản online (GitHub Pages, điện thoại): không có server PowerShell */
+export const HOSTED = !['localhost', '127.0.0.1'].includes(location.hostname);
+export const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const GEMINI_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 
 export const app = {
   settings: { ...DEFAULT_SETTINGS, ...safeParse(localStorage.getItem(LS_SETTINGS), {}) },
@@ -29,12 +35,15 @@ export function today(d = new Date()) {
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export async function loadStatus() {
-  try {
-    const r = await fetch('/api/status', { cache: 'no-store' });
-    app.status = { ...(await r.json()), server: true };
-  } catch {
-    app.status = { server: false, openai: false, azure: false, llm: 'none' };
+  app.status = { server: false, openai: false, azure: false, llm: 'none' };
+  if (!HOSTED) {
+    try {
+      const r = await fetch('/api/status', { cache: 'no-store' });
+      app.status = { ...(await r.json()), server: true };
+    } catch { /* server chưa chạy */ }
   }
+  // không có server: dùng Gemini trực tiếp nếu người học đã dán key trên thiết bị này
+  if (!app.status.server && app.settings.geminiKey) { app.status.llm = 'gemini'; app.status.llmModel = GEMINI_MODELS[0] + ' (trực tiếp)'; }
   return app.status;
 }
 
@@ -383,14 +392,58 @@ export function pronIssues(p) {
 }
 
 // ============================================================ LLM – AI hiểu & sửa lỗi
+/** Gọi Gemini thẳng từ trình duyệt (bản online). Key chỉ gửi tới Google. */
+async function geminiDirect(system, messages, { json, maxTokens }) {
+  const contents = [];
+  for (const m of messages) {
+    const role = m.role === 'assistant' ? 'model' : 'user';
+    const text = String(m.content || '').trim() || '(no answer)';
+    if (contents.length && contents[contents.length - 1].role === role) contents[contents.length - 1].parts[0].text += '\n' + text;
+    else contents.push({ role, parts: [{ text }] });
+  }
+  if (!contents.length || contents[0].role !== 'user') contents.unshift({ role: 'user', parts: [{ text: '(start)' }] });
+  if (contents[contents.length - 1].role !== 'user') contents.push({ role: 'user', parts: [{ text: '(continue)' }] });
+  const body = { contents, generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) } };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+  let lastErr = 'Gemini error';
+  for (const model of GEMINI_MODELS) {
+    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': app.settings.geminiKey },
+        body: JSON.stringify(body), signal: ctrl.signal,
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const parts = j.candidates?.[0]?.content?.parts || [];
+        const text = parts.filter(p => p.text && !p.thought).map(p => p.text).join('');
+        if (!text) throw new Error('Gemini không trả lời (bị chặn hoặc rỗng)');
+        return text;
+      }
+      lastErr = `Gemini HTTP ${r.status}`;
+      if (r.status === 400 || r.status === 403) throw new Error(`${lastErr}: API key không hợp lệ hoặc chưa được phép`);
+      if (![404, 429, 500, 503].includes(r.status)) throw new Error(lastErr);
+    } catch (e) {
+      if (e.name !== 'AbortError') throw e;
+      lastErr = 'Gemini quá thời gian chờ';
+    } finally { clearTimeout(timer); }
+  }
+  throw new Error(`${lastErr} (gói miễn phí đang quá tải, thử lại sau)`);
+}
+
 export async function llm(system, messages, { json = true, maxTokens = 3000, effort } = {}) {
   setActivity('processing', 'AI đang phân tích…');
   try {
-    const r = await fetch('/api/llm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ system, messages, json, maxTokens, effort }) });
-    if (!r.ok) throw await apiError(r);
-    const j = await r.json();
-    if (!json) return j.text;
-    const parsed = extractJson(j.text);
+    let text;
+    if (app.status.server) {
+      const r = await fetch('/api/llm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ system, messages, json, maxTokens, effort }) });
+      if (!r.ok) throw await apiError(r);
+      text = (await r.json()).text;
+    } else if (app.settings.geminiKey) {
+      text = await geminiDirect(system, messages, { json, maxTokens });
+    } else throw new Error('Chưa cấu hình LLM');
+    if (!json) return text;
+    const parsed = extractJson(text);
     if (!parsed) throw new Error('AI trả về dữ liệu không đúng định dạng JSON');
     return parsed;
   } finally { setActivity('idle'); }

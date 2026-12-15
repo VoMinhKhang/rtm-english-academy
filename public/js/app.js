@@ -1,5 +1,5 @@
 // RTM ENGLISH ACADEMY - app shell & router
-import { app, loadStatus, loadProgress, onActivity, Speaker, caps, toast } from './core.js';
+import { app, loadStatus, loadProgress, onActivity, Speaker, caps, toast, HOSTED } from './core.js';
 import {
   Dashboard, Path, Modules, ModuleDetail, ListeningLab, SpeakingCoach, Pronunciation, ConversationView, RoleplayView,
   VocabularyView, GrammarView, ProgressView, SettingsView, DailyPractice, closeModal,
@@ -71,7 +71,8 @@ async function init() {
   });
   document.getElementById('menu').onclick = () => document.body.classList.toggle('nav-open');
   await loadStatus();
-  if (!app.status.server) toast('Không kết nối được server – hãy chạy start.bat và mở http://localhost:8787. Tiến độ tạm lưu trong trình duyệt.', 'error', 9000);
+  if (HOSTED) { if (!caps.llm()) toast('Bản online: vào Settings dán Gemini API key (miễn phí) để bật AI sửa lỗi & hội thoại.', 'info', 7000); }
+  else if (!app.status.server) toast('Không kết nối được server – hãy chạy start.bat và mở http://localhost:8787. Tiến độ tạm lưu trong trình duyệt.', 'error', 9000);
   await loadProgress();
   renderBadges();
   document.addEventListener('status-changed', renderBadges);

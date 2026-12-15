@@ -1,6 +1,6 @@
 // RTM ENGLISH ACADEMY - UI components: SentenceCard, SpeakingLoop (vòng lặp cốt lõi), Conversation
 import {
-  app, caps, esc, toast, Speaker, Recorder, createBrowserRecognizer, transcribe, assessPronunciation,
+  app, caps, esc, toast, Speaker, Recorder, IS_MOBILE, setActivity, createBrowserRecognizer, transcribe, assessPronunciation,
   pronIssues, analyzeText, applyRules, llm, recordAttempt, recordScore, saveProgress, learnerProfileText, LABEL, ERROR_TYPES,
 } from './core.js';
 import { WORD_IPA } from './content.js';
@@ -84,6 +84,12 @@ function MicButton() {
 }
 
 /** Ghi âm 1 lượt: trả về {blob,url,seconds,peak,browserText} */
+class RecognitionOnly {
+  async start() { this.t0 = performance.now(); setActivity('recording', 'Đang nghe…'); }
+  async stop() { setActivity('idle'); return { blob: null, url: null, seconds: (performance.now() - this.t0) / 1000, peak: 1 }; }
+  cancel() { setActivity('idle'); }
+}
+
 export function useRecording(mic, { maxSeconds = 30, onInterim, onAutoStop } = {}) {
   let rec = null, recog = null, timer = null, t0 = 0, starting = false;
   return {
@@ -92,7 +98,8 @@ export function useRecording(mic, { maxSeconds = 30, onInterim, onAutoStop } = {
     async start() {
       Speaker.stop();
       starting = true;
-      const r = new Recorder();
+      // Điện thoại: micro thường chỉ cho 1 ứng dụng dùng cùng lúc → chỉ chạy nhận diện của trình duyệt, không thu file ghi âm
+      const r = IS_MOBILE && caps.stt() === 'browser' ? new RecognitionOnly() : new Recorder();
       try { await r.start({ onLevel: v => mic.level(v) }); }
       finally { starting = false; }
       rec = r;
@@ -246,7 +253,7 @@ export function SpeakingLoop({ target = null, kind = 'repeat', context = '', all
     say(lastAnalysis ? 'Bước 7: nhấn micro và <b>nói lại</b> câu đúng.' : 'Bước 3: nhấn micro và <b>nói lại</b> câu bạn vừa nghe.');
   };
   el.querySelector('.listen-ai').onclick = listenAI;
-  el.querySelector('.play-mine').onclick = () => { if (!lastRec) return; Speaker.stop(); myAudio?.pause(); myAudio = new Audio(lastRec.url); myAudio.play(); };
+  el.querySelector('.play-mine').onclick = () => { if (!lastRec?.url) { toast('Trên điện thoại, app chỉ nhận diện giọng nói, không lưu file ghi âm để nghe lại.', 'info'); return; } Speaker.stop(); myAudio?.pause(); myAudio = new Audio(lastRec.url); myAudio.play(); };
   el.querySelector('.try-again').onclick = () => { setStep(7); say('Nhấn micro và nói lại. 💪'); mic.btn.focus(); };
   el.querySelector('.show-corr').onclick = () => result.classList.toggle('hidden');
 
@@ -274,7 +281,7 @@ export function SpeakingLoop({ target = null, kind = 'repeat', context = '', all
     try {
       const r = await rec.stop();
       lastRec = r;
-      el.querySelector('.play-mine').disabled = false;
+      el.querySelector('.play-mine').disabled = !r.url;
       el.querySelector('.interim').textContent = '';
       if (r.seconds < 0.4 || r.peak < 0.015) { say('Không nghe thấy giọng nói. Kiểm tra micro và nói to hơn.', 'warn'); return; }
       setStep(4);

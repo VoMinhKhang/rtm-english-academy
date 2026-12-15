@@ -1,7 +1,7 @@
 // RTM ENGLISH ACADEMY - screens
 import {
   app, caps, esc, toast, Speaker, Recorder, createBrowserRecognizer, transcribe, llm, wordDiff, saveSettings, saveProgress,
-  loadStatus, streak, currentDay, recordScore, today, LABEL, DEFAULT_SETTINGS, loadProgress,
+  loadStatus, streak, currentDay, recordScore, today, LABEL, DEFAULT_SETTINGS, loadProgress, HOSTED,
 } from './core.js';
 import {
   MODULES, LISTENING, ROLEPLAYS, ROLEPLAY_GROUPS, CONVERSATION_MODES, CONVERSATION_TOPICS, TEST_BANK, PHASES,
@@ -41,9 +41,9 @@ function aiStatusPanel() {
   return `<ul class="ai-status">
     ${row(tts === 'openai' ? true : tts === 'browser' ? 'partial' : false, 'TTS – AI đọc', 'OpenAI TTS (' + esc(s.ttsModel || '') + ')', tts === 'browser' ? 'Giọng đọc có sẵn của trình duyệt (âm thanh thật, chất lượng phụ thuộc máy). Cấu hình OPENAI_API_KEY để có giọng AI tự nhiên.' : 'Chưa có')}
     ${row(stt === 'openai' || stt === 'azure' ? true : stt === 'browser' ? 'partial' : false, 'STT – AI nghe', LABEL.stt[stt], stt === 'browser' ? 'Nhận diện của trình duyệt Chrome/Edge (âm thanh được trình duyệt gửi tới dịch vụ của Google/Microsoft).' : 'Chưa có – cần OPENAI_API_KEY / AZURE_SPEECH_KEY hoặc Chrome/Edge')}
-    ${row(caps.llm() ? true : false, 'LLM – AI hiểu, hội thoại & sửa lỗi', `${esc(s.llm)} · ${esc(s.llmModel || '')}`, 'CHƯA HOẠT ĐỘNG – đang dùng kịch bản + bộ quy tắc ngoại tuyến. Cần GEMINI_API_KEY (miễn phí) hoặc ANTHROPIC_API_KEY / OPENAI_API_KEY.')}
+    ${row(caps.llm() ? true : false, 'LLM – AI hiểu, hội thoại & sửa lỗi', `${esc(s.llm)} · ${esc(s.llmModel || '')}`, s.server ? 'CHƯA HOẠT ĐỘNG – đang dùng kịch bản + bộ quy tắc ngoại tuyến. Cần GEMINI_API_KEY (miễn phí) hoặc ANTHROPIC_API_KEY / OPENAI_API_KEY.' : 'CHƯA HOẠT ĐỘNG – vào Settings, dán Gemini API key (miễn phí) để bật AI sửa lỗi & hội thoại.')}
     ${row(caps.pron() ? true : false, 'Speech Assessment – AI chấm phát âm', 'Azure Pronunciation Assessment', 'CHƯA HOẠT ĐỘNG – không chấm điểm phát âm. Cần AZURE_SPEECH_KEY + AZURE_SPEECH_REGION.')}
-    ${s.server ? '' : '<li class="off"><b>Server</b><span>Không kết nối được server. Hãy mở app bằng start.bat (http://localhost:8787).</span></li>'}
+    ${s.server ? '' : HOSTED ? '<li class="partial"><b>Bản online</b><span>Chạy không cần server: tiến độ học lưu trên thiết bị này; chưa có chấm điểm phát âm (Azure).</span></li>' : '<li class="off"><b>Server</b><span>Không kết nối được server. Hãy mở app bằng start.bat (http://localhost:8787).</span></li>'}
   </ul>`;
 }
 
@@ -720,7 +720,9 @@ export function SettingsView(root) {
       <section class="card form">
         <h3>Nhận diện giọng nói (STT) & AI</h3>
         <label>Nhà cung cấp STT ${sel('sttProvider', [['auto', 'Tự động'], ['openai', 'OpenAI Speech-to-Text'], ['azure', 'Azure Speech-to-Text'], ['browser', 'Trình duyệt (Chrome/Edge)']])}</label>
-        ${chk('useLLM', 'Dùng LLM (Claude/OpenAI) để hội thoại & sửa lỗi')}
+        ${app.status.server ? '' : `<label>Gemini API key (bản online – chỉ lưu trên thiết bị này) <input type="password" autocomplete="off" data-k="geminiKey" value="${esc(s.geminiKey)}" placeholder="Dán key từ aistudio.google.com/apikey"></label>
+        <div class="muted small">Key chỉ lưu trong trình duyệt của thiết bị này và chỉ gửi tới Google Gemini. Không dùng trên máy dùng chung.</div>`}
+        ${chk('useLLM', 'Dùng LLM (Claude/OpenAI/Gemini) để hội thoại & sửa lỗi')}
         ${chk('usePron', 'Dùng Azure Pronunciation Assessment để chấm phát âm')}
         ${chk('autoReadCorrection', 'AI tự đọc lại câu đúng sau khi sửa')}
         ${chk('showIPA', 'Hiện IPA')}${chk('showVI', 'Hiện bản dịch')}
@@ -740,6 +742,7 @@ export function SettingsView(root) {
     if (k === 'speed') v = +v;
     if (k === 'userId') { v = String(v).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'default'; inp.value = v; }
     app.settings[k] = v; saveSettings();
+    if (k === 'geminiKey') { app.settings.geminiKey = String(v).trim(); saveSettings(); await loadStatus(); document.dispatchEvent(new Event('status-changed')); toast(app.settings.geminiKey ? 'Đã lưu key Gemini trên thiết bị này.' : 'Đã xóa key Gemini.', 'ok'); SettingsView(root); return; }
     if (k === 'userId') { await loadProgress(); toast(`Đã chuyển sang hồ sơ “${v}”.`, 'ok'); }
     else toast('Đã lưu cài đặt.', 'ok', 1500);
   });

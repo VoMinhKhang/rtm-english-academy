@@ -24,6 +24,23 @@ powershell -ExecutionPolicy Bypass -File server.ps1 -Port 8790
 
 ---
 
+## 1b. Học trên điện thoại (bản online)
+
+Link: **https://vominhkhang.github.io/rtm-english-academy/** (mở bằng Chrome trên Android hoặc Safari trên iPhone).
+
+Lần đầu mở:
+1. Vào **Settings**.
+2. Dán **Gemini API key** vào ô tương ứng (lấy tại https://aistudio.google.com/apikey).
+   - Key chỉ lưu trên điện thoại đó và chỉ gửi tới Google.
+   - Không dùng trên máy dùng chung.
+3. Cho phép quyền **Microphone** khi trình duyệt hỏi.
+
+Bản online khác bản trên máy tính:
+- **AI đọc và nhận diện giọng nói**: dùng tính năng có sẵn của trình duyệt.
+- **Ghi âm**: trên điện thoại, app chỉ nhận diện giọng nói, không lưu file ghi âm để nghe lại.
+- **Tiến độ học**: lưu riêng trên từng thiết bị, không đồng bộ với máy tính.
+- **Chấm điểm phát âm**: không có trên bản online, vì cần server để giữ key Azure.
+
 ## 2a. Dùng MIỄN PHÍ (khuyên dùng)
 
 | Chức năng | Cách miễn phí | Cần làm |

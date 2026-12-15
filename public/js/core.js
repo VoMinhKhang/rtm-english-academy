@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS = {
 /** Bản online (GitHub Pages, điện thoại): không có server PowerShell */
 export const HOSTED = !['localhost', '127.0.0.1'].includes(location.hostname);
 export const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-const GEMINI_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+const GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 
 export const app = {
   settings: { ...DEFAULT_SETTINGS, ...safeParse(localStorage.getItem(LS_SETTINGS), {}) },
@@ -407,7 +407,7 @@ async function geminiDirect(system, messages, { json, maxTokens }) {
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   let lastErr = 'Gemini error';
   for (const model of GEMINI_MODELS) {
-    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
+    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 12000);
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': app.settings.geminiKey },
@@ -505,7 +505,7 @@ export async function analyzeText({ target, said, context }) {
   return {
     source: 'rules', said, target, diff, isCorrect, corrected, errors,
     versions: { simple: '', natural: '', professional: '' },
-    feedback: isCorrect ? 'Tốt lắm! Câu của bạn khớp với câu mẫu.' : 'Phân tích bằng bộ quy tắc ngoại tuyến (giới hạn). Cấu hình LLM để AI giải thích đầy đủ.',
+    feedback: isCorrect ? 'Tốt lắm! Câu của bạn khớp với câu mẫu.' : (caps.llm() ? 'AI đang quá tải nên tạm dùng bộ quy tắc ngoại tuyến (giới hạn). Thử lại sau ít phút để AI giải thích đầy đủ.' : 'Phân tích bằng bộ quy tắc ngoại tuyến (giới hạn). Cấu hình LLM để AI giải thích đầy đủ.'),
   };
 }
 

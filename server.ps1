@@ -61,8 +61,8 @@ function Read-EnvFile {
     OPENAI_LLM_MODEL    = 'gpt-4o-mini'
     OPENAI_TTS_MODEL    = 'gpt-4o-mini-tts'
     OPENAI_STT_MODEL    = 'gpt-4o-transcribe'
-    GEMINI_MODEL        = 'gemini-flash-lite-latest'
-    GEMINI_FALLBACK_MODELS = 'gemini-3.1-flash-lite,gemini-3.5-flash-lite'
+    GEMINI_MODEL        = 'gemini-3.1-flash-lite'
+    GEMINI_FALLBACK_MODELS = 'gemini-3.5-flash-lite,gemini-flash-lite-latest'
   }
   foreach ($k in $defaults.Keys) {
     if (-not $cfg.ContainsKey($k) -or [string]::IsNullOrWhiteSpace($cfg[$k])) { $cfg[$k] = $defaults[$k] }
@@ -111,12 +111,17 @@ function Read-Body($req) {
   return , $ms.ToArray()
 }
 
-function Invoke-Upstream([string]$Method, [string]$Url, [hashtable]$Headers, $Content) {
+function Invoke-Upstream([string]$Method, [string]$Url, [hashtable]$Headers, $Content, [int]$TimeoutSec = 0) {
   $m = New-Object System.Net.Http.HttpMethod -ArgumentList $Method
   $msg = New-Object System.Net.Http.HttpRequestMessage -ArgumentList $m, $Url
   if ($Headers) { foreach ($k in $Headers.Keys) { [void]$msg.Headers.TryAddWithoutValidation($k, [string]$Headers[$k]) } }
   if ($Content) { $msg.Content = $Content }
-  $resp = $Http.SendAsync($msg).GetAwaiter().GetResult()
+  if ($TimeoutSec -gt 0) {
+    $cts = New-Object System.Threading.CancellationTokenSource -ArgumentList ([TimeSpan]::FromSeconds($TimeoutSec))
+    $resp = $Http.SendAsync($msg, $cts.Token).GetAwaiter().GetResult()
+  } else {
+    $resp = $Http.SendAsync($msg).GetAwaiter().GetResult()
+  }
   $bytes = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
   $ctype = ''
   if ($resp.Content.Headers.ContentType) { $ctype = $resp.Content.Headers.ContentType.ToString() }
@@ -338,7 +343,7 @@ function Invoke-LlmRoute($ctx, $cfg, [byte[]]$body) {
     $r = $null; $usedModel = ''
     foreach ($gm in $models) {
       $url = "https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent"
-      try { $r = Invoke-Upstream 'POST' $url @{ 'x-goog-api-key' = $cfg.GEMINI_API_KEY } (New-JsonContent $payload) }
+      try { $r = Invoke-Upstream 'POST' $url @{ 'x-goog-api-key' = $cfg.GEMINI_API_KEY } (New-JsonContent $payload) 12 }
       catch { $r = [pscustomobject]@{ Status = 504; Text = "timeout: $($_.Exception.Message)" } }
       $usedModel = $gm
       if ($r.Status -eq 200) { break }

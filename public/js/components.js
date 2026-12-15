@@ -133,7 +133,7 @@ function scoreCls(v) { return v == null ? '' : v >= 80 ? 'good' : v >= 60 ? 'mid
 
 function sourceLabel(src) {
   if (src === 'llm') return `AI (LLM: ${esc(app.status.llm)} · ${esc(app.status.llmModel || '')})`;
-  return 'Bộ quy tắc ngoại tuyến (giới hạn – chưa cấu hình LLM)';
+  return caps.llm() ? 'Bộ quy tắc ngoại tuyến (AI tạm thời quá tải/lỗi – thử lại sau)' : 'Bộ quy tắc ngoại tuyến (giới hạn – chưa cấu hình LLM)';
 }
 
 export function renderAnalysis(a, pron, { onPlayCorrect } = {}) {

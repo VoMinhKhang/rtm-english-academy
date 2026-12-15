@@ -1,0 +1,4 @@
+# secrets - never commit API keys
+.env
+# learner progress and TTS audio cache
+data/

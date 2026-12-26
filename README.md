@@ -178,3 +178,10 @@ Thử tình huống nghiệm thu:
 - LLM tính theo token.
 
 Xem bảng giá hiện hành trên trang của từng nhà cung cấp.
+
+## Cách đếm ngày học
+
+- Học ngày nào tính ngày đó. Một ngày được tính khi có ít nhất một hoạt động học: nói hoặc gõ một câu để AI phân tích, làm bài nghe/kiểm tra, hoặc ôn thẻ từ. Chỉ mở app thì không tính.
+- Lộ trình 90 ngày đi theo số ngày đã học, không theo lịch. Nghỉ bao lâu cũng học tiếp đúng ngày đang dừng.
+- Đủ 5 phần của bài luyện thì ngày đó được đánh dấu hoàn thành trên Lộ trình.
+- Lộ trình có nút "Học lại từ ngày 1". Từ đã thuộc, lỗi đã lưu và lịch ngày học vẫn giữ nguyên.

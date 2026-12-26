@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   name: '', userId: 'default', level: 'beginner',
   accent: 'us', gender: 'female', speed: 1,
   ttsProvider: 'auto', sttProvider: 'auto', useLLM: true, usePron: true,
-  autoReadCorrection: true, showIPA: true, showVI: true, startDate: null,
+  autoReadCorrection: true, showIPA: true, showVI: true,
   geminiKey: '', // chỉ dùng cho bản online (không có server): lưu trên thiết bị này
 };
 
@@ -23,7 +23,6 @@ export const app = {
   status: { server: false, openai: false, azure: false, llm: 'none' },
   progress: null,
 };
-if (!app.settings.startDate) { app.settings.startDate = today(); saveSettings(); }
 
 export function saveSettings() { localStorage.setItem(LS_SETTINGS, JSON.stringify(app.settings)); }
 
@@ -31,6 +30,12 @@ export function safeParse(s, fallback) { try { return s ? JSON.parse(s) : fallba
 export function today(d = new Date()) {
   const z = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+/** 'YYYY-MM-DD' hoặc ISO -> dd/mm/yyyy theo giờ máy */
+export function fmtDate(v) {
+  if (!v) return '';
+  const [y, m, d] = (v.length > 10 ? today(new Date(v)) : v).split('-');
+  return `${d}/${m}/${y}`;
 }
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -644,7 +649,25 @@ const LS_PROGRESS = () => `rea.progress.${app.settings.userId}`;
 const EMPTY_PROGRESS = () => ({
   version: 1, minutes: {}, scores: [], utterances: [], errors: [], weakWords: {}, vocab: {},
   lessons: {}, days: {}, tests: {}, sessions: [],
+  studyDays: null, // { 'YYYY-MM-DD': true } - chỉ những ngày có học thật
+  pathDates: null, // như studyDays nhưng chỉ tính từ lần bắt đầu lộ trình gần nhất
+  pathRuns: [], // các lượt lộ trình trước khi học lại từ ngày 1
+  daily: null, // { date, done: [...] } - các phần đã làm trong bài luyện hôm nay
 });
+
+/** Dữ liệu cũ chưa có studyDays: dựng lại từ các ngày có hoạt động học, rồi đánh số lại lộ trình theo ngày học */
+function migrateStudyDays(p) {
+  if (p.studyDays) { p.pathDates ||= { ...p.studyDays }; return p; }
+  const s = {};
+  const add = d => { if (/^\d{4}-\d\d-\d\d$/.test(d || '')) s[d] = true; };
+  p.scores.forEach(x => add(x.date));
+  for (const k of ['days', 'lessons', 'tests']) Object.values(p[k]).forEach(x => add(x?.date));
+  Object.values(p.vocab).forEach(x => add(x?.at));
+  const order = Object.keys(s).sort(); const days = {};
+  for (const v of Object.values(p.days)) { const n = order.indexOf(v?.date) + 1; if (n >= 1 && n <= 90) days[n] = v; }
+  p.studyDays = s; p.pathDates = { ...s }; p.days = days;
+  return p;
+}
 
 export async function loadProgress() {
   let local = safeParse(localStorage.getItem(LS_PROGRESS()), null);
@@ -653,7 +676,7 @@ export async function loadProgress() {
     try { const r = await fetch(`/api/progress?user=${encodeURIComponent(app.settings.userId)}`, { cache: 'no-store' }); remote = await r.json(); } catch { }
   }
   const pick = [remote, local].filter(p => p && p.version).sort((x, y) => (y.savedAt || 0) - (x.savedAt || 0))[0];
-  app.progress = { ...EMPTY_PROGRESS(), ...(pick || {}) };
+  app.progress = migrateStudyDays({ ...EMPTY_PROGRESS(), ...(pick || {}) });
   return app.progress;
 }
 
@@ -700,11 +723,13 @@ export function recordAttempt({ kind, target, said, analysis, pron }) {
   if (analysis?.diff) sc.speaking = analysis.diff.match;
   if (pron?.ok) { sc.pronunciation = Math.round(pron.accuracy); sc.fluency = Math.round(pron.fluency); if (pron.prosody != null) sc.prosody = Math.round(pron.prosody); }
   p.scores.push(sc); cap(p.scores, 3000);
+  markStudied();
   saveProgress();
 }
 
 export function recordScore(obj) {
   app.progress.scores.push({ at: new Date().toISOString(), date: today(), ...obj });
+  markStudied();
   saveProgress();
 }
 
@@ -714,18 +739,34 @@ export function addMinutes(n) {
   saveProgress();
 }
 
-export function streak() {
-  const m = app.progress?.minutes || {};
-  let s = 0; const d = new Date();
-  if (!(m[today(d)] >= 1)) d.setDate(d.getDate() - 1);
-  while (m[today(d)] >= 1) { s++; d.setDate(d.getDate() - 1); }
-  return s;
+// ------------------------------------------------------------ ngày học: học ngày nào đếm ngày đó
+/** Gọi khi có hoạt động học thật (nói 1 câu, làm bài, ôn thẻ). Chỉ mở app thì không tính. */
+export function markStudied() { app.progress.studyDays[today()] = true; app.progress.pathDates[today()] = true; }
+export function studiedDates() { return Object.keys(app.progress?.studyDays || {}).sort(); }
+/** Các ngày học của lượt lộ trình hiện tại */
+export function pathDates() { return Object.keys(app.progress?.pathDates || {}).sort(); }
+export function studiedToday() { return !!app.progress?.studyDays?.[today()]; }
+
+/** Ngày thứ mấy của lộ trình = số ngày đã học (trong lượt này) trước hôm nay + 1. Nghỉ thì đứng yên, không bị nhảy. */
+export function currentDay() {
+  const t = today();
+  return Math.min(90, pathDates().filter(d => d < t).length + 1);
 }
 
-export function currentDay() {
-  const start = new Date(app.settings.startDate + 'T00:00:00');
-  const diff = Math.floor((Date.now() - start.getTime()) / 86400000) + 1;
-  return Math.max(1, Math.min(90, diff));
+/** Học lại từ ngày 1: giữ từ vựng, lỗi, điểm và lịch ngày học; lượt cũ cất vào pathRuns */
+export function restartPath() {
+  const p = app.progress;
+  p.pathRuns.push({ endedAt: new Date().toISOString(), dates: pathDates(), days: p.days });
+  p.pathDates = {}; p.days = {}; p.daily = null;
+  saveProgress();
+}
+
+/** Các phần của bài luyện hôm nay đã làm xong */
+export function dailyDone() { const d = app.progress?.daily; return d && d.date === today() ? d.done : []; }
+export function markDailyDone(k) {
+  const done = dailyDone();
+  app.progress.daily = { date: today(), done: done.includes(k) ? done : [...done, k] };
+  saveProgress();
 }
 
 /** Tóm tắt lỗi gần đây để cá nhân hóa prompt của AI */

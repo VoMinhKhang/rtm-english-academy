@@ -1,23 +1,25 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-app="rtm">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>RTM English Academy</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <header class="top">
-    <button id="menu" class="btn ghost menu" type="button" aria-label="Menu">☰</button>
-    <a class="brand" href="#/dashboard"><span class="logo">RTM</span><span><b>RTM ENGLISH ACADEMY</b><small>Listen. Speak. Practice. Improve.</small></span></a>
-    <div id="activity" class="activity"></div>
-    <div id="badges" class="badges"></div>
-  </header>
+  <header class="top"><a class="brand" href="#/dashboard"><span class="logo">RTM</span><b>RTM English Academy</b></a></header>
   <div class="layout">
-    <nav id="nav" class="nav"></nav>
+    <aside class="side">
+      <a class="brand" href="#/dashboard"><span class="logo">RTM</span><b>RTM English Academy</b></a>
+      <nav id="nav" class="nav" aria-label="Menu chính"></nav>
+      <a id="badges" class="badges" href="#/settings" title="Trạng thái dịch vụ AI"></a>
+    </aside>
     <main id="view" class="view"></main>
   </div>
+  <div id="scrim" class="scrim"></div>
+  <nav id="tabs" class="tabbar" aria-label="Menu nhanh"></nav>
+  <div id="activity" class="activity" role="status"></div>
   <div id="toasts" class="toasts"></div>
   <script type="module" src="js/app.js"></script>
 </body>
